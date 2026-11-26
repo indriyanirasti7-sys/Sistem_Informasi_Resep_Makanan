@@ -11,8 +11,6 @@ class User extends Authenticatable
 
     /**
      * Email Admin Pusat yang terproteksi.
-     * Akun ini tidak bisa dihapus / diturunkan perannya oleh admin manapun.
-     * ⚠️ Ganti dengan email admin pusat Anda yang sebenarnya di database.
      */
     public const SUPER_ADMIN_EMAIL = 'admin@griyarasa.com';
 
@@ -29,102 +27,76 @@ class User extends Authenticatable
     ];
 
     /* ============================================================
-     *  RELASI
+     * RELASI
      * ============================================================ */
+    public function recipes()      { return $this->hasMany(Recipe::class); }
+    public function bookmarks()    { return $this->hasMany(Bookmark::class); }
+    public function ratings()      { return $this->hasMany(Rating::class); }
+    public function tips()         { return $this->hasMany(Tip::class); }
+    public function tipBookmarks() { return $this->hasMany(TipBookmark::class); }
 
-    public function recipes()   { return $this->hasMany(Recipe::class); }
-    public function bookmarks() { return $this->hasMany(Bookmark::class); }
-    public function ratings()   { return $this->hasMany(Rating::class); }
-    public function tips()      { return $this->hasMany(Tip::class); }
-
-    // Relasi ke tabel simpanan tips
-    public function tipBookmarks()
-    {
-        return $this->hasMany(TipBookmark::class);
-    }
-
-    // Fungsi untuk mengecek apakah user sudah menyimpan tips ini
     public function hasSavedTip($tipId)
     {
         return $this->tipBookmarks()->where('tip_id', $tipId)->exists();
     }
 
     /* ============================================================
-     *  HELPER ROLE
+     * HELPER ROLE & PROTEKSI
      * ============================================================ */
-
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
     }
 
-    /* ============================================================
-     *  🔒 PROTEKSI ADMIN PUSAT
-     * ============================================================ */
-
-    /**
-     * Cek apakah user ini adalah Admin Pusat (terproteksi).
-     */
     public function isSuperAdmin(): bool
     {
-        return $this->email === self::SUPER_ADMIN_EMAIL;
+        $configuredEmail = config('app.super_admin_email');
+        $protectedEmails = array_filter([
+            self::SUPER_ADMIN_EMAIL,
+            $configuredEmail,
+        ]);
+
+        return in_array(
+            strtolower(trim((string) $this->email)),
+            array_map(fn($e) => strtolower(trim((string) $e)), $protectedEmails),
+            true
+        );
     }
 
-    /**
-     * Cek apakah user ini boleh dihapus oleh admin lain.
-     */
-    public function canBeDeleted(): bool
-    {
-        return ! $this->isSuperAdmin();
-    }
-
-    /**
-     * Cek apakah peran user ini boleh diubah.
-     */
-    public function canRoleBeChanged(): bool
-    {
-        return ! $this->isSuperAdmin();
-    }
-
-    /* ============================================================
-     *  🆕 PROTEKSI ANTAR ADMIN
-     * ============================================================ */
-
-    /**
-     * Cek apakah target user ini adalah admin (termasuk admin pusat).
-     */
     public function isAdminTarget(): bool
     {
         return $this->isAdmin() || $this->isSuperAdmin();
     }
 
     /**
-     * Cek apakah user ini boleh diubah perannya oleh $actor.
-     * Aturan:
-     *  - Admin pusat tidak bisa diubah SIAPA PUN.
-     *  - Admin biasa tidak bisa mengubah admin lain.
-     *  - Selain itu boleh.
+     * Aturan Ubah Peran:
+     * - Admin Pusat terkunci total (tidak bisa diubah siapa pun).
+     * - Jika yang login adalah Admin Pusat -> BISA ubah admin lain & user.
+     * - Jika yang login adalah Admin Biasa -> HANYA bisa ubah user biasa.
      */
     public function canBeRoleChangedBy(User $actor): bool
     {
         if ($this->isSuperAdmin()) {
-            return false; // Admin pusat terkunci total
-        }
-
-        // Admin tidak boleh mengubah admin lain
-        if ($actor->isAdmin() && $this->isAdmin()) {
             return false;
         }
 
-        return true;
+        if ($actor->isSuperAdmin()) {
+            return true; // Admin pusat bebas mengubah peran admin lain & user
+        }
+
+        if ($actor->isAdmin() && $this->isAdmin()) {
+            return false; // Admin biasa dilarang mengubah sesama admin
+        }
+
+        return $actor->isAdmin();
     }
 
     /**
-     * Cek apakah user ini boleh dihapus oleh $actor.
-     * Aturan:
-     *  - Admin pusat tidak bisa dihapus SIAPA PUN.
-     *  - Tidak bisa hapus diri sendiri.
-     *  - Admin biasa tidak bisa menghapus admin lain.
+     * Aturan Hapus Akun:
+     * - Admin Pusat tidak bisa dihapus siapa pun.
+     * - Tidak bisa menghapus diri sendiri.
+     * - Jika yang login adalah Admin Pusat -> BISA hapus admin lain & user.
+     * - Jika yang login adalah Admin Biasa -> HANYA bisa hapus user biasa.
      */
     public function canBeDeletedBy(User $actor): bool
     {
@@ -132,14 +104,18 @@ class User extends Authenticatable
             return false;
         }
 
-        if ($actor->id === $this->id) {
-            return false; // Tidak bisa hapus diri sendiri
+        if ((int) $actor->id === (int) $this->id) {
+            return false;
+        }
+
+        if ($actor->isSuperAdmin()) {
+            return true; // Admin pusat bebas menghapus admin lain & user
         }
 
         if ($actor->isAdmin() && $this->isAdmin()) {
-            return false; // Admin tidak boleh hapus admin lain
+            return false; // Admin biasa dilarang menghapus sesama admin
         }
 
-        return true;
+        return $actor->isAdmin();
     }
 }
