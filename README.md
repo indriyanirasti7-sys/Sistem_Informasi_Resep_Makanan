@@ -234,7 +234,7 @@ Berikut adalah akun bawaan (*default*) yang dapat digunakan untuk menguji fitur 
 | Role | Email | Password |
 | :--- | :--- | :--- |
 | **Admin** | `admin@griyarasa.com` | `12345678` |
-| **User** | `user@griyarasa.com` | `12345678` |
+| **User** | `user@griyarasa.com` | `password` |
 
 <hr>
 
