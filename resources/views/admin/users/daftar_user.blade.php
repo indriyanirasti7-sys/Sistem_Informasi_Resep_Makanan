@@ -133,10 +133,15 @@
             <tbody class="divide-y divide-surface-container-high/40 text-on-surface">
                 @forelse ($users as $user)
                     @php
-                        $isMe = auth()->id() === $user->id;
-                        $initials = collect(explode(' ', $user->name))->map(fn($w) => strtoupper(substr($w, 0, 1)))->take(2)->join('');
+                        $isMe        = auth()->id() === $user->id;
+                        $initials    = collect(explode(' ', $user->name))->map(fn($w) => strtoupper(substr($w, 0, 1)))->take(2)->join('');
+                        $currentUser = auth()->user();
+
+                        // 🔒 Tentukan apakah tombol edit/hapus boleh muncul
+                        $canEditRole = $user->canBeRoleChangedBy($currentUser);
+                        $canDelete   = $user->canBeDeletedBy($currentUser);
                     @endphp
-                    <tr class="hover:bg-surface-container-low/40 transition-colors {{ $isMe ? 'bg-surface-container-high/20' : '' }}">
+                    <tr class="hover:bg-surface-container-low/40 transition-colors {{ $isMe ? 'bg-surface-container-high/20' : '' }} {{ $user->isSuperAdmin() ? 'bg-tertiary-fixed/10' : '' }}">
                         
                         {{-- Kolom Pengguna --}}
                         <td class="py-4 px-4">
@@ -155,14 +160,20 @@
                                     
                                     {{-- Nama & Role --}}
                                     <div class="flex flex-col text-left min-w-0">
-                                        <div class="flex items-center gap-1.5">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
                                             <span class="font-bold text-primary truncate">{{ $user->name }}</span>
                                             @if ($isMe)
                                                 <span class="px-1.5 py-0.5 rounded-md bg-primary-fixed text-on-primary-fixed text-[9px] font-bold shrink-0">Anda</span>
                                             @endif
+                                            @if ($user->isSuperAdmin())
+                                                <span class="px-1.5 py-0.5 rounded-md bg-tertiary-fixed text-on-tertiary-fixed-variant text-[9px] font-bold shrink-0 inline-flex items-center gap-0.5">
+                                                    <span class="material-symbols-outlined text-[11px]">lock</span>
+                                                    Pusat
+                                                </span>
+                                            @endif
                                         </div>
                                         <span class="text-[11px] text-on-surface-variant truncate">
-                                            {{ $user->role === 'admin' ? 'Kepala Kurator Gastronomi' : 'Anggota Komunitas' }}
+                                            {{ $user->isSuperAdmin() ? 'Admin Pusat (Terproteksi)' : ($user->role === 'admin' ? 'Kepala Kurator Gastronomi' : 'Anggota Komunitas') }}
                                         </span>
                                     </div>
                                 </div>
@@ -175,7 +186,12 @@
                         {{-- Peran --}}
                         <td class="py-4 px-4">
                             <div class="flex justify-center">
-                                @if ($user->role === 'admin')
+                                @if ($user->isSuperAdmin())
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant text-[11px] font-bold">
+                                        <span class="material-symbols-outlined text-[13px]">verified_user</span>
+                                        <span>Admin Pusat</span>
+                                    </span>
+                                @elseif ($user->role === 'admin')
                                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-white text-[11px] font-bold">
                                         <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
                                         <span>Admin</span>
@@ -213,20 +229,32 @@
                         {{-- Aksi --}}
                         <td class="py-4 px-4">
                             <div class="inline-flex items-center justify-center gap-1">
+                                {{-- Tombol detail: SELALU muncul --}}
                                 <a href="{{ route('admin.users.show', $user->id) }}"
                                    class="w-9 h-9 rounded-full bg-surface-container-high hover:bg-surface-container text-on-surface-variant hover:text-primary flex items-center justify-center transition" title="Lihat Detail">
                                     <span class="material-symbols-outlined text-[18px]">visibility</span>
                                 </a>
-                                <button type="button"
-                                        class="edit-role-btn w-9 h-9 rounded-full bg-surface-container-high hover:bg-surface-container text-on-surface-variant hover:text-primary flex items-center justify-center transition"
-                                        data-user-name="{{ $user->name }}"
-                                        data-user-email="{{ $user->email }}"
-                                        data-user-role="{{ $user->role }}"
-                                        data-update-url="{{ route('admin.users.update', $user->id) }}"
-                                        title="Ubah Peran">
-                                    <span class="material-symbols-outlined text-[18px]">manage_accounts</span>
-                                </button>
-                                @unless ($isMe)
+
+                                {{-- Tombol Ubah Peran --}}
+                                @if ($canEditRole)
+                                    <button type="button"
+                                            class="edit-role-btn w-9 h-9 rounded-full bg-surface-container-high hover:bg-surface-container text-on-surface-variant hover:text-primary flex items-center justify-center transition"
+                                            data-user-name="{{ $user->name }}"
+                                            data-user-email="{{ $user->email }}"
+                                            data-user-role="{{ $user->role }}"
+                                            data-update-url="{{ route('admin.users.update', $user->id) }}"
+                                            title="Ubah Peran">
+                                        <span class="material-symbols-outlined text-[18px]">manage_accounts</span>
+                                    </button>
+                                @else
+                                    <span class="w-9 h-9 rounded-full bg-surface-container text-outline/50 flex items-center justify-center cursor-not-allowed"
+                                          title="{{ $user->isSuperAdmin() ? 'Admin Pusat tidak dapat diubah perannya' : 'Admin tidak dapat mengubah admin lain' }}">
+                                        <span class="material-symbols-outlined text-[18px]">lock</span>
+                                    </span>
+                                @endif
+
+                                {{-- Tombol Hapus --}}
+                                @if ($canDelete)
                                     <button type="button"
                                             class="delete-btn w-9 h-9 rounded-full bg-error-container/60 hover:bg-error-container text-error flex items-center justify-center transition"
                                             data-user-name="{{ $user->name }}"
@@ -236,7 +264,12 @@
                                             title="Hapus User">
                                         <span class="material-symbols-outlined text-[18px]">delete</span>
                                     </button>
-                                @endunless
+                                @else
+                                    <span class="w-9 h-9 rounded-full bg-surface-container text-outline/50 flex items-center justify-center cursor-not-allowed"
+                                          title="{{ $user->isSuperAdmin() ? 'Admin Pusat tidak dapat dihapus' : ($isMe ? 'Tidak bisa hapus diri sendiri' : 'Admin tidak dapat menghapus admin lain') }}">
+                                        <span class="material-symbols-outlined text-[18px]">lock</span>
+                                    </span>
+                                @endif
                             </div>
                         </td>
                     </tr>
@@ -260,7 +293,7 @@
     </div>
 
     {{-- ========================================== --}}
-    {{-- PAGINATION (DESAIN BARU)                  --}}
+    {{-- PAGINATION                                --}}
     {{-- ========================================== --}}
     @if ($users->hasPages())
         <div class="mt-8 pt-6 flex flex-col items-center justify-center gap-4 border-t border-surface-container">
@@ -418,12 +451,20 @@
     </div>
 </div>
 
-{{-- ========== TOAST ========== --}}
+{{-- ========== TOAST SUCCESS ========== --}}
 <div id="toastSuccess"
      class="fixed bottom-6 right-6 z-50 bg-primary-container text-white px-6 py-3 rounded-full shadow-lg flex items-center gap-2.5 transition-all transform translate-y-24 opacity-0 pointer-events-none">
     <span class="material-symbols-outlined text-[20px] text-secondary-fixed">check_circle</span>
     <span class="text-sm font-bold" id="toastMessage">Berhasil!</span>
 </div>
+
+{{-- ========== TOAST ERROR ========== --}}
+<div id="toastError"
+     class="fixed bottom-24 right-6 z-50 bg-error text-white px-6 py-3 rounded-full shadow-lg flex items-center gap-2.5 transition-all transform translate-y-24 opacity-0 pointer-events-none">
+    <span class="material-symbols-outlined text-[20px]">error</span>
+    <span class="text-sm font-bold" id="toastErrorMessage">Terjadi kesalahan!</span>
+</div>
+
 @endsection
 
 @push('scripts')
@@ -493,11 +534,23 @@
         if (e.key === 'Escape') { closeRoleModal(); closeDeleteModal(); }
     });
 
-    /* ===== Toast dari flash message ===== */
+    /* ===== Toast Success dari flash message ===== */
     @if (session('success'))
         (function () {
             const toast = document.getElementById('toastSuccess');
             document.getElementById('toastMessage').textContent = @json(session('success'));
+            toast.classList.remove('translate-y-24', 'opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('translate-y-24', 'opacity-0', 'pointer-events-none');
+            }, 3200);
+        })();
+    @endif
+
+    /* ===== Toast Error dari flash message ===== */
+    @if (session('error'))
+        (function () {
+            const toast = document.getElementById('toastError');
+            document.getElementById('toastErrorMessage').textContent = @json(session('error'));
             toast.classList.remove('translate-y-24', 'opacity-0', 'pointer-events-none');
             setTimeout(() => {
                 toast.classList.add('translate-y-24', 'opacity-0', 'pointer-events-none');

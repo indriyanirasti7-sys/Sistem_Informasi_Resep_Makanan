@@ -54,17 +54,32 @@ class UserController extends Controller
     {
         // SUDAH DIPERBAIKI: Menggunakan 'tipBookmarks' sesuai Model User
         $user->loadCount(['bookmarks', 'ratings', 'tipBookmarks']);
-        
+
         $user->load([
             'bookmarks.recipe.category',
             'ratings.recipe',
         ]);
 
-        return view('admin.users.detail_user', compact('user'));
+        // Flag untuk view agar form edit/hapus bisa disembunyikan
+        $isSuperAdmin = $user->isSuperAdmin();
+
+        return view('admin.users.detail_user', compact('user', 'isSuperAdmin'));
     }
 
     public function update(Request $request, User $user)
     {
+        $actor = auth()->user();
+
+        /* 🔒 Admin pusat tidak bisa diubah perannya */
+        if ($user->isSuperAdmin()) {
+            return back()->with('error', 'Peran Admin Pusat tidak dapat diubah.');
+        }
+
+        /* 🔒 Admin tidak boleh mengubah admin lain */
+        if (! $user->canBeRoleChangedBy($actor)) {
+            return back()->with('error', 'Anda tidak dapat mengubah peran admin lain.');
+        }
+
         $validated = $request->validate([
             'role' => 'required|in:admin,user',
         ]);
@@ -78,9 +93,21 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
-        /* Cegah hapus diri sendiri */
-        if (auth()->id() === $user->id) {
+        $actor = auth()->user();
+
+        /* 🔒 Admin pusat tidak bisa dihapus */
+        if ($user->isSuperAdmin()) {
+            return back()->with('error', 'Admin Pusat tidak dapat dihapus dari sistem.');
+        }
+
+        /* 🔒 Tidak bisa hapus diri sendiri */
+        if ($actor->id === $user->id) {
             return back()->with('error', 'Anda tidak bisa menghapus akun sendiri.');
+        }
+
+        /* 🔒 Admin tidak boleh menghapus admin lain */
+        if (! $user->canBeDeletedBy($actor)) {
+            return back()->with('error', 'Anda tidak dapat menghapus admin lain.');
         }
 
         $name = $user->name;
